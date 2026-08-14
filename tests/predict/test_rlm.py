@@ -426,6 +426,40 @@ class TestRLMInitialization:
 
 
 class TestRLMInterpreterLifecycle:
+    def test_execution_instructions_are_invocation_local(self):
+        interpreter = MockInterpreter(responses=[FinalOutput({"answer": "42"})])
+        interpreter.execution_instructions = "Use this runtime."
+        rlm = RLM("query -> answer", max_iters=1)
+        original = rlm.generate_action.signature
+        calls = []
+        rlm.generate_action.forward = lambda **kwargs: calls.append(kwargs) or Prediction(
+            reasoning="done", code="SUBMIT(answer='42')"
+        )
+
+        assert rlm(interpreter, query="test").answer == "42"
+        assert calls[0]["signature"].instructions.endswith(
+            "Code interpreter execution environment:\nUse this runtime."
+        )
+        assert rlm.generate_action.signature is original
+
+    @pytest.mark.asyncio
+    async def test_custom_action_does_not_receive_signature_override(self):
+        class Action:
+            def __call__(self, *, variables_info, repl_history, iteration):
+                return Prediction(reasoning="done", code="SUBMIT(answer='42')")
+
+            async def acall(self, *, variables_info, repl_history, iteration):
+                return self(variables_info=variables_info, repl_history=repl_history, iteration=iteration)
+
+        rlm = RLM("query -> answer", max_iters=1)
+        rlm.generate_action = Action()
+        sync = MockInterpreter(responses=[FinalOutput({"answer": "42"})])
+        async_interpreter = MockInterpreter(responses=[FinalOutput({"answer": "42"})])
+        sync.execution_instructions = async_interpreter.execution_instructions = "runtime"
+
+        assert rlm(sync, query="test").answer == "42"
+        assert (await rlm.acall(async_interpreter, query="test")).answer == "42"
+
     def test_interpreter_remains_available_as_signature_input(self):
         factory = MockInterpreterFactory(responses=[FinalOutput({"answer": "CPython"})])
         rlm = RLM("interpreter -> answer", max_iters=1, interpreter_factory=factory)

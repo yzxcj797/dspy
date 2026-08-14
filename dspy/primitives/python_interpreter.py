@@ -343,6 +343,14 @@ class PythonInterpreter:
         self._pending_large_vars = {}
         self._session_ended = False
 
+    @property
+    def execution_instructions(self) -> str:
+        """Describe stable constraints of this execution environment."""
+        return (
+            "Python runs in Pyodide/WebAssembly. State persists across executions, but subprocesses and native "
+            "extensions are unavailable. Filesystem, environment, and network access require explicit permission."
+        )
+
     def _check_session_active(self) -> None:
         if self._session_ended:
             raise CodeInterpreterError(

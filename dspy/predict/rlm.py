@@ -658,6 +658,14 @@ class RLM(Module):
         except (CodeExecutionError, SyntaxError) as e:
             return f"[Error] {format_error_for_lm(e)}"
 
+    def _action_signature(self, repl: CodeInterpreter) -> Any:
+        instructions = getattr(repl, "execution_instructions", "")
+        if not instructions or type(self.generate_action) is not dspy.Predict:
+            return None
+        return self.generate_action.signature.append_instructions(
+            "Code interpreter execution environment:\n" + instructions
+        )
+
     def _execute_iteration(
         self,
         repl: CodeInterpreter,
@@ -666,6 +674,7 @@ class RLM(Module):
         iteration: int,
         input_args: dict[str, Any],
         output_field_names: list[str],
+        action_signature: Any = None,
     ) -> Prediction | REPLHistory:
         """Execute one iteration. Returns Prediction if done, else updated REPLHistory."""
         variables_info = [variable.format() for variable in variables]
@@ -673,6 +682,7 @@ class RLM(Module):
             variables_info=variables_info,
             repl_history=history,
             iteration=f"{iteration + 1}/{self.max_iters}",
+            **({"signature": action_signature} if action_signature else {}),
         )
         if self.verbose:
             logger.info(
@@ -716,12 +726,13 @@ class RLM(Module):
         variables = self._build_variables(**input_args)
 
         with self._interpreter_context(execution_tools, interpreter) as repl:
+            action_signature = self._action_signature(repl)
             regular_args = self._prepare_serializable_vars(input_args, repl)
             history: REPLHistory = REPLHistory(max_output_chars=self.max_output_chars)
 
             for iteration in range(self.max_iters):
                 result: Prediction | REPLHistory = self._execute_iteration(
-                    repl, variables, history, iteration, regular_args, output_field_names
+                    repl, variables, history, iteration, regular_args, output_field_names, action_signature
                 )
                 if isinstance(result, Prediction):
                     return result
@@ -759,6 +770,7 @@ class RLM(Module):
         iteration: int,
         input_args: dict[str, Any],
         output_field_names: list[str],
+        action_signature: Any = None,
     ) -> Prediction | REPLHistory:
         """Async version: Execute one iteration."""
         variables_info = [variable.format() for variable in variables]
@@ -766,6 +778,7 @@ class RLM(Module):
             variables_info=variables_info,
             repl_history=history,
             iteration=f"{iteration + 1}/{self.max_iters}",
+            **({"signature": action_signature} if action_signature else {}),
         )
         if self.verbose:
             logger.info(
@@ -805,12 +818,13 @@ class RLM(Module):
         variables = self._build_variables(**input_args)
 
         with self._interpreter_context(execution_tools, interpreter) as repl:
+            action_signature = self._action_signature(repl)
             regular_args = self._prepare_serializable_vars(input_args, repl)
             history = REPLHistory(max_output_chars=self.max_output_chars)
 
             for iteration in range(self.max_iters):
                 result = await self._aexecute_iteration(
-                    repl, variables, history, iteration, regular_args, output_field_names
+                    repl, variables, history, iteration, regular_args, output_field_names, action_signature
                 )
                 if isinstance(result, Prediction):
                     return result

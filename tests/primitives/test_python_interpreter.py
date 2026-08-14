@@ -1623,3 +1623,12 @@ def test_base_exceptions_do_not_desync_interpreter():
             with pytest.raises(CodeExecutionError, match=error_type):
                 interpreter.execute(code)
             assert interpreter.execute("print('still alive')") == "still alive\n"
+
+
+def test_execution_instructions_are_stable_and_read_only():
+    interpreter = PythonInterpreter(deno_command=["deno", "run"])
+
+    assert interpreter.execution_instructions == interpreter.execution_instructions
+    assert "Pyodide" in interpreter.execution_instructions
+    with pytest.raises(AttributeError):
+        interpreter.execution_instructions = "replacement"
